@@ -1,0 +1,1065 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>История России — Геймифицированный помощник</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background: #0f172a; color: #e2e8f0; }
+        .glass { background: rgba(30, 41, 59, 0.8); backdrop-filter: blur(20px); border: 1px solid rgba(255,255,255,0.1); }
+        .card-glow:hover { box-shadow: 0 0 30px rgba(99, 102, 241, 0.15); }
+        .xp-bar { transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1); }
+        
+        @keyframes confetti {
+            0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+            100% { transform: translateY(-100px) rotate(720deg); opacity: 0; }
+        }
+        @keyframes pulse-glow {
+            0%, 100% { box-shadow: 0 0 20px rgba(99, 102, 241, 0.3); }
+            50% { box-shadow: 0 0 40px rgba(99, 102, 241, 0.6); }
+        }
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-8px); }
+            75% { transform: translateX(8px); }
+        }
+        .animate-slide-up { animation: slideUp 0.4s ease-out forwards; }
+        .animate-shake { animation: shake 0.4s ease-in-out; }
+        .animate-pulse-glow { animation: pulse-glow 2s ease-in-out infinite; }
+        
+        .confetti-piece {
+            position: fixed;
+            width: 10px;
+            height: 10px;
+            border-radius: 2px;
+            animation: confetti 1s ease-out forwards;
+            pointer-events: none;
+            z-index: 9999;
+        }
+        
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+        
+        .streak-fire { animation: pulse-glow 1.5s ease-in-out infinite; }
+        
+        /* Quiz option styles */
+        .quiz-opt { cursor: pointer; transition: all 0.2s; }
+        .quiz-opt:hover { transform: translateX(4px); }
+        .quiz-opt.correct { background: #065f46; border-color: #10b981; }
+        .quiz-opt.wrong { background: #7f1d1d; border-color: #ef4444; }
+        
+        .achievement-card { transition: all 0.3s; }
+        .achievement-card:hover { transform: scale(1.05); }
+        .achievement-card.locked { opacity: 0.3; filter: grayscale(1); }
+        
+        .tab-active { background: #6366f1; color: white; }
+    </style>
+</head>
+<body class="min-h-screen">
+
+    <!-- Toast Notifications -->
+    <div id="toast-container" class="fixed top-20 right-4 z-[70] space-y-2"></div>
+
+    <!-- Header -->
+    <header class="glass sticky top-0 z-50 px-4 py-3">
+        <div class="max-w-6xl mx-auto flex items-center justify-between">
+            <div class="flex items-center gap-3 cursor-pointer" onclick="showView('home')">
+                <div class="w-10 h-10 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center text-white font-bold text-lg shadow-lg">И</div>
+                <div>
+                    <h1 class="text-lg font-bold text-white">История Pro</h1>
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs text-indigo-400 font-medium" id="header-level">Уровень 1 • Новичок</span>
+                        <span class="text-xs text-amber-400" id="header-streak">🔥 0</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="flex items-center gap-3">
+                <div class="hidden sm:flex items-center gap-2 bg-slate-700/50 rounded-lg px-3 py-1.5">
+                    <span class="text-xs text-slate-400">XP:</span>
+                    <span class="text-sm font-bold text-indigo-400" id="header-xp">0</span>
+                </div>
+                <button onclick="showView('import')" class="bg-slate-700 hover:bg-slate-600 text-white p-2 rounded-lg transition" title="Загрузить билеты">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+                </button>
+                <button onclick="showView('achievements')" class="bg-slate-700 hover:bg-slate-600 text-white p-2 rounded-lg transition" title="Достижения">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"></path></svg>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- XP Progress Bar (thin strip under header) -->
+    <div class="bg-slate-800 h-1">
+        <div id="xp-progress-bar" class="h-full bg-gradient-to-r from-indigo-500 to-purple-500 xp-bar" style="width: 0%"></div>
+    </div>
+
+    <!-- ==================== HOME VIEW ==================== -->
+    <main id="view-home" class="max-w-6xl mx-auto p-4 sm:p-6">
+        
+        <!-- Welcome Banner -->
+        <div class="glass rounded-2xl p-6 mb-6 animate-slide-up">
+            <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div>
+                    <h2 class="text-2xl font-bold text-white mb-1" id="welcome-msg">Добро пожаловать! 🎯</h2>
+                    <p class="text-slate-400 text-sm" id="welcome-sub">Изучай билеты, проходи тесты, собирай достижения!</p>
+                </div>
+                <button onclick="startQuiz()" class="bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white px-6 py-3 rounded-xl font-bold shadow-lg shadow-indigo-500/25 transition-all active:scale-95 whitespace-nowrap">
+                    🎮 Начать тест
+                </button>
+            </div>
+        </div>
+
+        <!-- Stats Row -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+            <div class="glass rounded-xl p-4 text-center">
+                <div class="text-2xl font-bold text-indigo-400" id="stat-questions">0</div>
+                <div class="text-xs text-slate-400 mt-1">Вопросов изучено</div>
+            </div>
+            <div class="glass rounded-xl p-4 text-center">
+                <div class="text-2xl font-bold text-amber-400" id="stat-streak">0 </div>
+                <div class="text-xs text-slate-400 mt-1">Дней подряд</div>
+            </div>
+            <div class="glass rounded-xl p-4 text-center">
+                <div class="text-2xl font-bold text-green-400" id="stat-xp">0</div>
+                <div class="text-xs text-slate-400 mt-1">Всего XP</div>
+            </div>
+            <div class="glass rounded-xl p-4 text-center">
+                <div class="text-2xl font-bold text-purple-400" id="stat-achievements">0</div>
+                <div class="text-xs text-slate-400 mt-1">Ачивки</div>
+            </div>
+        </div>
+
+        <!-- Search & Filter -->
+        <div class="flex flex-col sm:flex-row gap-3 mb-6">
+            <div class="relative flex-grow">
+                <input type="text" id="search-input" placeholder="Поиск по теме..." 
+                    class="w-full pl-11 pr-4 py-3 bg-slate-800/80 border border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-white placeholder-slate-500"
+                    oninput="handleSearch(this.value)">
+                <svg class="w-5 h-5 text-slate-500 absolute left-4 top-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+            </div>
+            <div class="flex gap-2 overflow-x-auto pb-1">
+                <button onclick="setFilter('all', this)" class="filter-btn px-4 py-2 rounded-lg text-sm font-semibold bg-indigo-600 text-white whitespace-nowrap transition">Все</button>
+                <button onclick="setFilter('empire', this)" class="filter-btn px-4 py-2 rounded-lg text-sm font-semibold bg-slate-700 text-slate-300 hover:bg-slate-600 whitespace-nowrap transition">Империя</button>
+                <button onclick="setFilter('rev', this)" class="filter-btn px-4 py-2 rounded-lg text-sm font-semibold bg-slate-700 text-slate-300 hover:bg-slate-600 whitespace-nowrap transition">Революция</button>
+                <button onclick="setFilter('ussr', this)" class="filter-btn px-4 py-2 rounded-lg text-sm font-semibold bg-slate-700 text-slate-300 hover:bg-slate-600 whitespace-nowrap transition">СССР</button>
+                <button onclick="setFilter('modern', this)" class="filter-btn px-4 py-2 rounded-lg text-sm font-semibold bg-slate-700 text-slate-300 hover:bg-slate-600 whitespace-nowrap transition">Новая Россия</button>
+                <button onclick="setFilter('custom', this)" class="filter-btn px-4 py-2 rounded-lg text-sm font-semibold bg-emerald-600 text-white whitespace-nowrap transition hidden" id="filter-custom">📥 Мои</button>
+            </div>
+        </div>
+
+        <!-- Cards Grid -->
+        <div id="cards-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <!-- Cards injected here -->
+        </div>
+    </main>
+
+    <!-- ==================== QUIZ VIEW ==================== -->
+    <main id="view-quiz" class="hidden max-w-2xl mx-auto p-4 sm:p-6">
+        <div class="glass rounded-2xl overflow-hidden">
+            <!-- Quiz Header -->
+            <div class="bg-gradient-to-r from-indigo-600 to-purple-600 p-6">
+                <div class="flex justify-between items-center">
+                    <div>
+                        <h2 class="text-xl font-bold text-white">Экзамен</h2>
+                        <p class="text-indigo-200 text-xs mt-1">Проверь свои знания!</p>
+                    </div>
+                    <div class="bg-white/20 backdrop-blur px-4 py-2 rounded-lg text-sm font-mono font-bold" id="quiz-counter">1/10</div>
+                </div>
+                <div class="mt-4 w-full bg-white/20 rounded-full h-2">
+                    <div id="quiz-progress" class="bg-white h-2 rounded-full transition-all duration-500" style="width: 10%"></div>
+                </div>
+            </div>
+            
+            <div class="p-6 sm:p-8">
+                <div class="mb-6">
+                    <span class="inline-block px-3 py-1 rounded-full bg-indigo-500/20 text-indigo-400 text-xs font-bold mb-3" id="quiz-topic">Тема</span>
+                    <h3 class="text-xl sm:text-2xl font-bold text-white leading-snug" id="quiz-question">Вопрос...</h3>
+                </div>
+
+                <div id="quiz-options" class="space-y-3 mb-6">
+                    <!-- Options -->
+                </div>
+
+                <div id="quiz-feedback" class="hidden rounded-xl p-4 mb-4 border-l-4">
+                    <div class="flex items-start gap-3">
+                        <div id="feedback-icon" class="mt-1"></div>
+                        <div>
+                            <h4 class="font-bold" id="feedback-title"></h4>
+                            <p class="text-sm mt-1 text-slate-300" id="feedback-text"></p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex justify-between pt-4 border-t border-slate-700">
+                    <button onclick="showView('home')" class="text-slate-400 hover:text-white text-sm font-medium transition">← Выйти</button>
+                    <button id="next-btn" onclick="handleNextButton()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-6 py-2.5 rounded-xl font-bold transition disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+                        Проверить
+                    </button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- ==================== ACHIEVEMENTS VIEW ==================== -->
+    <main id="view-achievements" class="hidden max-w-4xl mx-auto p-4 sm:p-6">
+        <div class="flex items-center gap-3 mb-6">
+            <button onclick="showView('home')" class="text-slate-400 hover:text-white transition">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+            </button>
+            <h2 class="text-2xl font-bold text-white">🏆 Достижения</h2>
+        </div>
+        <div id="achievements-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+            <!-- Achievements injected here -->
+        </div>
+    </main>
+
+    <!-- ==================== IMPORT VIEW ==================== -->
+    <main id="view-import" class="hidden max-w-2xl mx-auto p-4 sm:p-6">
+        <div class="flex items-center gap-3 mb-6">
+            <button onclick="showView('home')" class="text-slate-400 hover:text-white transition">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+            </button>
+            <h2 class="text-2xl font-bold text-white"> Загрузить билеты</h2>
+        </div>
+        
+        <div class="glass rounded-2xl p-6">
+            <p class="text-slate-400 text-sm mb-4">Вставьте билеты в формате: <code class="bg-slate-700 px-2 py-0.5 rounded text-indigo-400">1. Текст вопроса</code></p>
+            
+            <div class="flex gap-2 mb-4">
+                <input type="text" id="import-period-name" placeholder="Название периода (напр. 'Мои билеты')" 
+                    class="flex-grow px-4 py-3 bg-slate-800 border border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-white placeholder-slate-500">
+            </div>
+            
+            <textarea id="import-textarea" rows="12" placeholder="1. Первый вопрос&#10;2. Второй вопрос&#10;3. Третий вопрос"
+                class="w-full px-4 py-3 bg-slate-800 border border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-white placeholder-slate-600 font-mono text-sm resize-y"></textarea>
+            
+            <div id="import-preview" class="hidden mt-4 p-4 bg-slate-800/50 rounded-xl border border-slate-700">
+                <h4 class="text-sm font-bold text-indigo-400 mb-2">Предпросмотр (<span id="preview-count">0</span> вопросов):</h4>
+                <div id="preview-list" class="space-y-1 max-h-40 overflow-y-auto text-sm text-slate-300"></div>
+            </div>
+            
+            <div class="flex gap-3 mt-4">
+                <button onclick="previewImport()" class="flex-grow bg-slate-700 hover:bg-slate-600 text-white py-3 rounded-xl font-bold transition">
+                    Предпросмотр
+                </button>
+                <button onclick="confirmImport()" class="flex-grow bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white py-3 rounded-xl font-bold transition disabled:opacity-50" id="import-confirm-btn" disabled>
+                    Загрузить
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <!-- ==================== LEVEL UP MODAL ==================== -->
+    <div id="levelup-modal" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-[80] p-4">
+        <div class="bg-gradient-to-b from-indigo-900 to-slate-900 rounded-3xl p-8 text-center max-w-sm w-full border border-indigo-500/30 animate-pulse-glow">
+            <div class="text-6xl mb-4" id="levelup-emoji"></div>
+            <h2 class="text-3xl font-black text-white mb-2" id="levelup-title">Новый уровень!</h2>
+            <p class="text-indigo-300 mb-4" id="levelup-text">Ты теперь Студент!</p>
+            <div class="bg-indigo-500/20 rounded-xl p-4 mb-6">
+                <div class="text-sm text-indigo-400">Получено бонусов</div>
+                <div class="text-2xl font-bold text-amber-400">+100 XP</div>
+            </div>
+            <button onclick="closeLevelUp()" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white py-3 rounded-xl font-bold transition">
+                Продолжить!
+            </button>
+        </div>
+    </div>
+
+    <!-- ==================== RESULT MODAL ==================== -->
+    <div id="result-modal" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-[80] p-4">
+        <div class="glass rounded-3xl p-8 text-center max-w-sm w-full border border-slate-600">
+            <div class="text-6xl mb-4" id="result-emoji">🎉</div>
+            <h2 class="text-2xl font-bold text-white mb-2">Тест завершён!</h2>
+            <div class="text-5xl font-black text-indigo-400 mb-2" id="result-score">0/0</div>
+            <p class="text-slate-400 mb-2" id="result-xp">+0 XP</p>
+            <div class="flex gap-3 mt-6">
+                <button onclick="closeResult(); showView('home');" class="flex-1 bg-slate-700 hover:bg-slate-600 text-white py-3 rounded-xl font-bold transition">Домой</button>
+                <button onclick="closeResult(); startQuiz();" class="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white py-3 rounded-xl font-bold transition">Ещё раз</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==================== DATA ====================
+        const LEVELS = [
+            { level: 1, name: "Новичок", emoji: "🌱", xp: 0 },
+            { level: 2, name: "Студент", emoji: "📘", xp: 100 },
+            { level: 3, name: "Знаток", emoji: "🎓", xp: 300 },
+            { level: 4, name: "Эксперт", emoji: "🏆", xp: 600 },
+            { level: 5, name: "Профессор", emoji: "👑", xp: 1000 },
+            { level: 6, name: "Историк", emoji: "📜", xp: 1500 },
+            { level: 7, name: "Легенда", emoji: "⭐", xp: 2500 }
+        ];
+
+        const ACHIEVEMENTS_DEF = [
+            { id: "first_step", name: "Первый шаг", desc: "Изучи первый вопрос", icon: "", check: s => s.totalChecked >= 1 },
+            { id: "bookworm", name: "Книжный червь", desc: "Изучи 10 вопросов", icon: "", check: s => s.totalChecked >= 10 },
+            { id: "scholar", name: "Учёный", desc: "Изучи 25 вопросов", icon: "", check: s => s.totalChecked >= 25 },
+            { id: "all_period", name: "Период пройден", desc: "Изучи все вопросы одного периода", icon: "📖", check: s => s.maxPeriodPercent >= 100 },
+            { id: "sniper", name: "Снайпер", desc: "100% в тесте", icon: "🎯", check: s => s.perfectQuiz >= 1 },
+            { id: "streak3", name: "На волне", desc: "Серия 3 дня", icon: "🔥", check: s => s.streak >= 3 },
+            { id: "streak7", name: "Неделя силы", desc: "Серия 7 дней", icon: "⚡", check: s => s.streak >= 7 },
+            { id: "xp500", name: "Опытный", desc: "Набери 500 XP", icon: "💎", check: s => s.xp >= 500 },
+            { id: "quiz5", name: "Тестировщик", desc: "Пройди 5 тестов", icon: "", check: s => s.quizzesTaken >= 5 },
+            { id: "importer", name: "Импортер", desc: "Загрузи свои билеты", icon: "📥", check: s => s.importedBills >= 1 },
+            { id: "all_studied", name: "Мастер истории", desc: "Изучи все вопросы", icon: "👑", check: s => s.totalChecked >= s.totalQuestions },
+        ];
+
+        const BUILT_IN_DATA = [
+            {
+                id: 1, period: "Александр I", dates: "1801–1825", tag: "empire", color: "blue",
+                questions: [
+                    { num: 1, text: "Внутренняя политика Александра I", hint: "Негласный комитет, указы о вольных хлебопашцах, министерства." },
+                    { num: 2, text: "Отечественная война 1812 г.", hint: "Тильзитский мир, Бородино, пожар Москвы, изгнание Наполеона." },
+                    { num: 3, text: "Восстание декабристов", hint: "Союз спасения, Северное и Южное общества, Сенатская площадь." }
+                ]
+            },
+            {
+                id: 2, period: "Николай I", dates: "1825–1855", tag: "empire", color: "indigo",
+                questions: [
+                    { num: 4, text: "Внутренняя политика", hint: "Кодификация законов, теория официальной народности, жандармерия." },
+                    { num: 5, text: "Крымская война 1853-1856 гг.", hint: "Синопское сражение, оборона Севастополя, Парижский мир." },
+                    { num: 6, text: "Славянофилы и западники", hint: "Спор о пути развития: самобытность vs европейский путь." }
+                ]
+            },
+            {
+                id: 3, period: "Александр II", dates: "1855–1881", tag: "empire", color: "cyan",
+                questions: [
+                    { num: 7, text: "Отмена крепостного права", hint: "Манифест 1861 г., выкупные платежи, отрезки." },
+                    { num: 8, text: "Либеральные реформы", hint: "Земская, Городская, Судебная, Военная реформы." },
+                    { num: 9, text: "Русско-турецкая война 1877-1878", hint: "Освобождение Болгарии, Сан-Стефанский мир." }
+                ]
+            },
+            {
+                id: 4, period: "Александр III", dates: "1881–1894", tag: "empire", color: "teal",
+                questions: [
+                    { num: 10, text: "Революционное народничество", hint: "\"Хождение в народ\", \"Земля и воля\", террор." },
+                    { num: 11, text: "Контрреформы", hint: "Институт земских начальников, циркуляр о кухаркиных детях." }
+                ]
+            },
+            {
+                id: 5, period: "Николай II (до 1914)", dates: "1894–1914", tag: "empire", color: "amber",
+                questions: [
+                    { num: 12, text: "Русско-японская война 1904-1905", hint: "Оборона Порт-Артура, Цусимское сражение." },
+                    { num: 13, text: "Экономическое развитие начала XX в.", hint: "Монополизации, реформы Витте, золотой рубль." },
+                    { num: 14, text: "Революция 1905-1907 гг.", hint: "Кровавое воскресенье, Манифест 17 октября, Дума." },
+                    { num: 15, text: "Буржуазные партии", hint: "Кадеты, Октябристы." },
+                    { num: 16, text: "Третьеиюньская монархия", hint: "Новый избирательный закон, реформа Столыпина." },
+                    { num: 17, text: "Столыпинская реформа", hint: "Разрушение общины, хутора, переселение." },
+                    { num: 18, text: "Начало Первой мировой войны", hint: "Причины, план Барбаросса." },
+                    { num: 19, text: "Ход ПМВ 1915-1918", hint: "Великое отступление, Брусиловский прорыв." }
+                ]
+            },
+            {
+                id: 6, period: "1917 Год", dates: "Февраль - Октябрь", tag: "rev", color: "red",
+                questions: [
+                    { num: 20, text: "Февральская революция", hint: "Забастовки, отречение Николая II." },
+                    { num: 21, text: "Двоевластие", hint: "Временное правительство vs Петросовет." },
+                    { num: 22, text: "Политика Временного правительства", hint: "Откладывание реформ, кризисы." },
+                    { num: 23, text: "Корниловский мятеж", hint: "Попытка диктатуры, рост популярности большевиков." },
+                    { num: 24, text: "Октябрьское восстание", hint: "Захват Зимнего, Декреты о мире и земле." }
+                ]
+            },
+            {
+                id: 7, period: "Гражданская война", dates: "1917–1922", tag: "rev", color: "rose",
+                questions: [
+                    { num: 25, text: "Преобразования Совнаркома", hint: "Национализация, рабочий контроль." },
+                    { num: 26, text: "Брестский мир", hint: "Выход из войны, территориальные потери." },
+                    { num: 27, text: "Гражданская война и интервенция", hint: "Красные vs Белые, интервенты." },
+                    { num: 28, text: "Красный и белый террор", hint: "ЧК, репрессии." },
+                    { num: 29, text: "Военный коммунизм", hint: "Продразверстка, запрет торговли." }
+                ]
+            },
+            {
+                id: 8, period: "НЭП и 20-е годы", dates: "1921–1929", tag: "ussr", color: "emerald",
+                questions: [
+                    { num: 30, text: "Переход к НЭПу", hint: "Продналог, частная торговля." },
+                    { num: 31, text: "Образование СССР", hint: "Договор 1922 г." },
+                    { num: 32, text: "Внешняя политика 1920-х", hint: "Раппалльский договор, признание." }
+                ]
+            },
+            {
+                id: 9, period: "Сталинская индустриализация", dates: "1930-е", tag: "ussr", color: "green",
+                questions: [
+                    { num: 33, text: "Индустриализация", hint: "Пятилетки, стахановцы, ДнепроГЭС." },
+                    { num: 34, text: "Коллективизация", hint: "Сплошная коллективизация, раскулачивание." },
+                    { num: 35, text: "Политический режим 1930-х", hint: "Культ личности, репрессии." },
+                    { num: 36, text: "Внешняя политика 1930-х", hint: "Лига Наций, антифашистский союз." }
+                ]
+            },
+            {
+                id: 10, period: "Накануне ВОВ", dates: "1939–1941", tag: "ussr", color: "orange",
+                questions: [
+                    { num: 37, text: "Пакт Молотова-Риббентропа", hint: "Договор о ненападении, секретные протоколы." },
+                    { num: 38, text: "Начало ВОВ", hint: "22 июня 1941, план Барбаросса." },
+                    { num: 39, text: "Причины поражений 1941 г.", hint: "Репрессии командиров, ошибка в сроках." }
+                ]
+            },
+            {
+                id: 11, period: "Великая Отечественная", dates: "1941–1945", tag: "ussr", color: "yellow",
+                questions: [
+                    { num: 40, text: "Экономика на военный лад", hint: "Эвакуация промышленности." },
+                    { num: 41, text: "Битва под Москвой", hint: "Первое поражение вермахта." },
+                    { num: 42, text: "Сталинградская битва", hint: "Коренной перелом, Паулюс." },
+                    { num: 43, text: "Коренной перелом (1943)", hint: "Курская дуга." },
+                    { num: 44, text: "Сталинские удары (1944)", hint: "Освобождение территории." },
+                    { num: 45, text: "Антигитлеровская коалиция", hint: "Тегеран, второй фронт." },
+                    { num: 46, text: "Итоги войны", hint: "Капитуляция, потери 27 млн." }
+                ]
+            },
+            {
+                id: 12, period: "Поздний Сталинизм", dates: "1945–1953", tag: "ussr", color: "slate",
+                questions: [
+                    { num: 47, text: "Восстановление хозяйства", hint: "Трудности, денежная реформа 1947." },
+                    { num: 48, text: "Начало холодной войны", hint: "Железный занавес, СЭВ, ОВД." },
+                    { num: 49, text: "Общественно-политическая жизнь", hint: "Борьба с космополитизмом." },
+                    { num: 50, text: "Смерть Сталина", hint: "Март 1953, борьба за власть." }
+                ]
+            },
+            {
+                id: 13, period: "Хрущёвская оттепель", dates: "1953–1964", tag: "ussr", color: "sky",
+                questions: [
+                    { num: 51, text: "XX съезд КПСС", hint: "Осуждение культа личности." },
+                    { num: 52, text: "Реформы Хрущёва", hint: "Целина, хрущёвки, совнархозы." },
+                    { num: 53, text: "Внешняя политика", hint: "Карибский кризис, разрядка." },
+                    { num: 54, text: "Культура и наука", hint: "Гагарин, Солженицын." },
+                    { num: 55, text: "Смещение Хрущёва", hint: "Октябрьский пленум 1964." }
+                ]
+            },
+            {
+                id: 14, period: "Застой (Брежнев)", dates: "1964–1985", tag: "ussr", color: "gray",
+                questions: [
+                    { num: 56, text: "Реформы Косыгина", hint: "Хозрасчет." },
+                    { num: 57, text: "Замедление развития", hint: "Дефицит, нефтяная игла." },
+                    { num: 58, text: "Консерватизм", hint: "Геронтократия." },
+                    { num: 59, text: "Разрядка", hint: "ОСВ-1, Хельсинки." },
+                    { num: 60, text: "Диссиденты", hint: "Сахаров, Солженицын." }
+                ]
+            },
+            {
+                id: 15, period: "Перестройка и 90-е", dates: "1985–2000+", tag: "modern", color: "violet",
+                questions: [
+                    { num: 61, text: "Перестройка", hint: "Гласность, ускорение." },
+                    { num: 62, text: "Экономический кризис", hint: "Талоны, падение." },
+                    { num: 63, text: "Распад СССР", hint: "ГКЧП, Беловежье." },
+                    { num: 64, text: "Реформы Ельцина", hint: "Шоковая терапия, приватизация." },
+                    { num: 65, text: "Конституция 1993 г.", hint: "Расстрел Белого дома." },
+                    { num: 66, text: "Политика Путина", hint: "Вертикаль власти." }
+                ]
+            }
+        ];
+
+        // ==================== STATE ====================
+        let state = {
+            xp: 0,
+            level: 1,
+            streak: 0,
+            lastStudyDate: null,
+            totalChecked: 0,
+            maxPeriodPercent: 0,
+            perfectQuiz: 0,
+            quizzesTaken: 0,
+            importedBills: 0,
+            totalQuestions: 0,
+            achievements: [],
+            checkedItems: {},
+            customBills: []
+        };
+
+        let allData = [];
+        let currentFilter = 'all';
+        let quizQuestions = [];
+        let currentQuizIndex = 0;
+        let quizScore = 0;
+        let isAnswerChecked = false;
+        let selectedOptionText = null;
+
+        // ==================== INIT ====================
+        function init() {
+            loadState();
+            checkStreak();
+            buildAllData();
+            renderCards();
+            updateUI();
+            checkAchievements();
+        }
+
+        function loadState() {
+            const saved = localStorage.getItem('history_pro_state');
+            if (saved) {
+                const parsed = JSON.parse(saved);
+                state = { ...state, ...parsed };
+            }
+        }
+
+        function saveState() {
+            localStorage.setItem('history_pro_state', JSON.stringify(state));
+        }
+
+        function buildAllData() {
+            allData = [...BUILT_IN_DATA];
+            if (state.customBills) {
+                allData = allData.concat(state.customBills);
+            }
+            
+            // Count total questions
+            state.totalQuestions = allData.reduce((sum, item) => sum + item.questions.length, 0);
+            
+            // Recalculate totalChecked
+            state.totalChecked = 0;
+            allData.forEach(item => {
+                item.questions.forEach(q => {
+                    if (state.checkedItems[`${item.id}-${q.num}`]) {
+                        state.totalChecked++;
+                    }
+                });
+            });
+
+            // Max period percent
+            state.maxPeriodPercent = 0;
+            allData.forEach(item => {
+                const checked = item.questions.filter(q => state.checkedItems[`${item.id}-${q.num}`]).length;
+                const pct = Math.round((checked / item.questions.length) * 100);
+                if (pct > state.maxPeriodPercent) state.maxPeriodPercent = pct;
+            });
+        }
+
+        function checkStreak() {
+            const today = new Date().toDateString();
+            if (state.lastStudyDate === today) return; // Already checked today
+            
+            const yesterday = new Date();
+            yesterday.setDate(yesterday.getDate() - 1);
+            
+            if (state.lastStudyDate === yesterday.toDateString()) {
+                state.streak++;
+            } else if (state.lastStudyDate !== today) {
+                state.streak = 0;
+            }
+            state.lastStudyDate = today;
+            saveState();
+        }
+
+        // ==================== GAMIFICATION ====================
+        function addXP(amount, reason) {
+            state.xp += amount;
+            
+            // Check level up
+            let newLevel = state.level;
+            for (let i = LEVELS.length - 1; i >= 0; i--) {
+                if (state.xp >= LEVELS[i].xp) {
+                    newLevel = LEVELS[i].level;
+                    break;
+                }
+            }
+            
+            if (newLevel > state.level) {
+                state.level = newLevel;
+                state.xp += 100; // Level up bonus
+                saveState();
+                showLevelUp(newLevel);
+            } else {
+                saveState();
+            }
+            
+            updateUI();
+            showToast(`+${amount} XP ${reason}`, 'success');
+        }
+
+        function showLevelUp(level) {
+            const lvl = LEVELS[level - 1];
+            document.getElementById('levelup-emoji').textContent = lvl.emoji;
+            document.getElementById('levelup-title').textContent = `Уровень ${level}!`;
+            document.getElementById('levelup-text').textContent = `Ты теперь ${lvl.name}!`;
+            document.getElementById('levelup-modal').classList.remove('hidden');
+            document.getElementById('levelup-modal').classList.add('flex');
+            createConfetti();
+        }
+
+        function closeLevelUp() {
+            document.getElementById('levelup-modal').classList.add('hidden');
+            document.getElementById('levelup-modal').classList.remove('flex');
+        }
+
+        function checkAchievements() {
+            const newAchievements = [];
+            ACHIEVEMENTS_DEF.forEach(a => {
+                if (!state.achievements.includes(a.id) && a.check(state)) {
+                    state.achievements.push(a.id);
+                    newAchievements.push(a);
+                }
+            });
+            
+            if (newAchievements.length > 0) {
+                saveState();
+                newAchievements.forEach(a => {
+                    setTimeout(() => {
+                        showToast(`🏆 Ачивка: ${a.name}!`, 'achievement');
+                    }, 500);
+                });
+                updateUI();
+            }
+        }
+
+        function createConfetti() {
+            const colors = ['#6366f1', '#a855f7', '#ec4899', '#f59e0b', '#10b981', '#3b82f6'];
+            for (let i = 0; i < 30; i++) {
+                const piece = document.createElement('div');
+                piece.className = 'confetti-piece';
+                piece.style.left = Math.random() * 100 + 'vw';
+                piece.style.top = Math.random() * 50 + 50 + 'vh';
+                piece.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                piece.style.animationDuration = (Math.random() * 1 + 0.5) + 's';
+                piece.style.animationDelay = Math.random() * 0.3 + 's';
+                document.body.appendChild(piece);
+                setTimeout(() => piece.remove(), 2000);
+            }
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            const colors = {
+                success: 'bg-green-600',
+                error: 'bg-red-600',
+                achievement: 'bg-amber-600',
+                info: 'bg-indigo-600'
+            };
+            
+            toast.className = `${colors[type] || colors.info} text-white px-4 py-3 rounded-xl shadow-lg text-sm font-medium animate-slide-up flex items-center gap-2`;
+            toast.innerHTML = message;
+            container.appendChild(toast);
+            
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateX(100px)';
+                toast.style.transition = 'all 0.3s';
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        // ==================== UI UPDATE ====================
+        function updateUI() {
+            const currentLvl = LEVELS[state.level - 1] || LEVELS[0];
+            const nextLvl = LEVELS[state.level] || null;
+            
+            document.getElementById('header-level').textContent = `Уровень ${state.level} • ${currentLvl.name}`;
+            document.getElementById('header-streak').textContent = `🔥 ${state.streak}`;
+            document.getElementById('header-xp').textContent = state.xp;
+            
+            // XP progress bar
+            if (nextLvl) {
+                const progress = ((state.xp - currentLvl.xp) / (nextLvl.xp - currentLvl.xp)) * 100;
+                document.getElementById('xp-progress-bar').style.width = Math.min(progress, 100) + '%';
+            } else {
+                document.getElementById('xp-progress-bar').style.width = '100%';
+            }
+            
+            // Stats
+            document.getElementById('stat-questions').textContent = state.totalChecked;
+            document.getElementById('stat-streak').textContent = `${state.streak} 🔥`;
+            document.getElementById('stat-xp').textContent = state.xp;
+            document.getElementById('stat-achievements').textContent = state.achievements.length;
+            
+            // Welcome message
+            const hour = new Date().getHours();
+            let greeting = "Добро пожаловать!";
+            if (hour < 12) greeting = "Доброе утро!";
+            else if (hour < 18) greeting = "Добрый день!";
+            else greeting = "Добрый вечер!";
+            document.getElementById('welcome-msg').textContent = `${greeting} 🎯`;
+            
+            const pct = Math.round((state.totalChecked / state.totalQuestions) * 100);
+            document.getElementById('welcome-sub').textContent = `Изучено ${pct}% материалов • ${state.streak} дней подряд`;
+            
+            // Show custom filter if there are custom bills
+            if (state.customBills && state.customBills.length > 0) {
+                document.getElementById('filter-custom').classList.remove('hidden');
+            }
+        }
+
+        // ==================== VIEWS ====================
+        function showView(view) {
+            ['home', 'quiz', 'achievements', 'import'].forEach(v => {
+                document.getElementById(`view-${v}`).classList.add('hidden');
+            });
+            document.getElementById(`view-${view}`).classList.remove('hidden');
+            
+            if (view === 'achievements') renderAchievements();
+            window.scrollTo(0, 0);
+        }
+
+        // ==================== CARDS ====================
+        function renderCards() {
+            const grid = document.getElementById('cards-grid');
+            grid.innerHTML = '';
+            
+            allData.forEach(item => {
+                if (currentFilter !== 'all' && item.tag !== currentFilter) return;
+                
+                const checked = item.questions.filter(q => state.checkedItems[`${item.id}-${q.num}`]).length;
+                const pct = Math.round((checked / item.questions.length) * 100);
+                
+                const colorClasses = {
+                    blue: 'border-l-blue-500', indigo: 'border-l-indigo-500', cyan: 'border-l-cyan-500',
+                    teal: 'border-l-teal-500', amber: 'border-l-amber-500', red: 'border-l-red-500',
+                    rose: 'border-l-rose-500', emerald: 'border-l-emerald-500', green: 'border-l-green-500',
+                    orange: 'border-l-orange-500', yellow: 'border-l-yellow-500', slate: 'border-l-slate-400',
+                    sky: 'border-l-sky-500', gray: 'border-l-gray-500', violet: 'border-l-violet-500',
+                    purple: 'border-l-purple-500'
+                };
+                const colorClass = colorClasses[item.color] || 'border-l-slate-400';
+                
+                const card = document.createElement('div');
+                card.className = 'glass rounded-xl overflow-hidden card-glow card-transition animate-slide-up';
+                card.innerHTML = `
+                    <div class="p-5 cursor-pointer" onclick="toggleCard(${item.id})">
+                        <div class="flex items-start justify-between mb-3">
+                            <div class="pl-3 border-l-4 ${colorClass}">
+                                <span class="text-xs text-slate-500 font-medium">${item.dates}</span>
+                                <h3 class="text-lg font-bold text-white mt-0.5">${item.period}</h3>
+                            </div>
+                            <span class="text-xs font-bold px-2 py-1 rounded-lg ${pct === 100 ? 'bg-green-500/20 text-green-400' : 'bg-slate-700 text-slate-400'}">${item.questions.length} в.</span>
+                        </div>
+                        <div class="w-full bg-slate-700 rounded-full h-2 mb-2">
+                            <div class="h-2 rounded-full transition-all duration-500 ${pct === 100 ? 'bg-green-500' : 'bg-gradient-to-r from-indigo-500 to-purple-500'}" style="width:${pct}%"></div>
+                        </div>
+                        <div class="flex justify-between text-xs text-slate-500">
+                            <span>${pct === 100 ? '✅ Изучено!' : 'Прогресс'}</span>
+                            <span>${pct}%</span>
+                        </div>
+                    </div>
+                    <div id="content-${item.id}" class="hidden border-t border-slate-700/50">
+                        <ul class="divide-y divide-slate-700/30">
+                            ${item.questions.map(q => {
+                                const isChecked = state.checkedItems[`${item.id}-${q.num}`];
+                                return `
+                                    <li class="p-3 flex items-center gap-3 hover:bg-slate-700/30 transition-colors cursor-pointer" onclick="toggleCheck('${item.id}', '${q.num}')">
+                                        <div class="w-5 h-5 rounded border-2 flex items-center justify-center flex-shrink-0 transition-all ${isChecked ? 'bg-green-500 border-green-500' : 'border-slate-600'}">
+                                            ${isChecked ? '<svg class="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>' : ''}
+                                        </div>
+                                        <span class="text-xs font-mono text-slate-500 mr-1">#${q.num}</span>
+                                        <span class="text-sm ${isChecked ? 'text-slate-500 line-through' : 'text-slate-200'}">${q.text}</span>
+                                    </li>
+                                `;
+                            }).join('')}
+                        </ul>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        function toggleCard(id) {
+            const content = document.getElementById(`content-${id}`);
+            content.classList.toggle('hidden');
+        }
+
+        function toggleCheck(itemId, qNum) {
+            const key = `${itemId}-${qNum}`;
+            const wasChecked = !!state.checkedItems[key];
+            
+            if (wasChecked) {
+                delete state.checkedItems[key];
+                state.totalChecked--;
+            } else {
+                state.checkedItems[key] = true;
+                state.totalChecked++;
+                addXP(10, 'за изученный вопрос');
+            }
+            
+            buildAllData();
+            saveState();
+            renderCards();
+            updateUI();
+            checkAchievements();
+            
+            // Keep open
+            setTimeout(() => {
+                const content = document.getElementById(`content-${itemId}`);
+                if (content) content.classList.remove('hidden');
+            }, 10);
+        }
+
+        function setFilter(tag, btn) {
+            currentFilter = tag;
+            document.querySelectorAll('.filter-btn').forEach(b => {
+                b.classList.remove('bg-indigo-600', 'text-white', 'bg-emerald-600');
+                b.classList.add('bg-slate-700', 'text-slate-300');
+            });
+            if (!btn) return;
+            btn.classList.remove('bg-slate-700', 'text-slate-300');
+            if (tag === 'custom') {
+                btn.classList.add('bg-emerald-600', 'text-white');
+            } else {
+                btn.classList.add('bg-indigo-600', 'text-white');
+            }
+            renderCards();
+        }
+
+        function handleSearch(query) {
+            const cards = document.querySelectorAll('#cards-grid > div');
+            cards.forEach(card => {
+                const text = card.innerText.toLowerCase();
+                card.style.display = text.includes(query.toLowerCase()) ? 'block' : 'none';
+                if (query.length > 2 && card.style.display === 'block') {
+                    const contentId = card.querySelector('[id^="content-"]')?.id;
+                    if (contentId) document.getElementById(contentId).classList.remove('hidden');
+                }
+            });
+        }
+
+        // ==================== QUIZ ====================
+        function startQuiz() {
+            quizQuestions = [];
+            allData.forEach(item => {
+                item.questions.forEach(q => {
+                    quizQuestions.push({
+                        topic: item.period,
+                        question: q.text,
+                        hint: q.hint,
+                        id: `${item.id}-${q.num}`
+                    });
+                });
+            });
+            
+            quizQuestions.sort(() => Math.random() - 0.5);
+            quizQuestions = quizQuestions.slice(0, 10);
+            
+            currentQuizIndex = 0;
+            quizScore = 0;
+            showView('quiz');
+            renderQuestion();
+        }
+
+        function renderQuestion() {
+            const q = quizQuestions[currentQuizIndex];
+            document.getElementById('quiz-counter').textContent = `${currentQuizIndex + 1}/${quizQuestions.length}`;
+            document.getElementById('quiz-topic').textContent = q.topic;
+            document.getElementById('quiz-question').textContent = q.question;
+            document.getElementById('quiz-progress').style.width = ((currentQuizIndex + 1) / quizQuestions.length * 100) + '%';
+            
+            document.getElementById('quiz-feedback').classList.add('hidden');
+            document.getElementById('next-btn').disabled = true;
+            document.getElementById('next-btn').textContent = 'Проверить';
+            isAnswerChecked = false;
+            selectedOptionText = null;
+            
+            const container = document.getElementById('quiz-options');
+            container.innerHTML = '';
+            
+            let distractors = [];
+            while (distractors.length < 3) {
+                const ri = allData[Math.floor(Math.random() * allData.length)];
+                const rq = ri.questions[Math.floor(Math.random() * ri.questions.length)];
+                if (rq.hint !== q.hint && !distractors.includes(rq.hint)) distractors.push(rq.hint);
+            }
+            
+            let options = [...distractors, q.hint].sort(() => Math.random() - 0.5);
+            
+            options.forEach(opt => {
+                const btn = document.createElement('div');
+                btn.className = 'quiz-opt p-4 rounded-xl border-2 border-slate-700 bg-slate-800/50 text-slate-200';
+                btn.textContent = opt;
+                btn.onclick = () => selectOption(btn, opt);
+                container.appendChild(btn);
+            });
+        }
+
+        function selectOption(el, text) {
+            if (isAnswerChecked) return;
+            document.querySelectorAll('.quiz-opt').forEach(o => o.classList.remove('border-indigo-500', 'bg-indigo-500/10'));
+            el.classList.add('border-indigo-500', 'bg-indigo-500/10');
+            selectedOptionText = text;
+            document.getElementById('next-btn').disabled = false;
+        }
+
+        function checkAnswer() {
+            if (isAnswerChecked) return;
+            isAnswerChecked = true;
+            
+            const q = quizQuestions[currentQuizIndex];
+            const isCorrect = selectedOptionText === q.hint;
+            
+            document.querySelectorAll('.quiz-opt').forEach(opt => {
+                if (opt.textContent === q.hint) opt.classList.add('correct');
+                else if (opt.classList.contains('border-indigo-500')) opt.classList.add('wrong');
+            });
+            
+            const fb = document.getElementById('quiz-feedback');
+            fb.classList.remove('hidden');
+            
+            if (isCorrect) {
+                quizScore++;
+                addXP(15, 'за правильный ответ');
+                fb.className = 'rounded-xl p-4 mb-4 border-l-4 border-green-500 bg-green-500/10';
+                document.getElementById('feedback-title').textContent = '✅ Верно!';
+                document.getElementById('feedback-title').className = 'font-bold text-green-400';
+                document.getElementById('feedback-text').textContent = 'Отлично! Ты знаешь эту тему.';
+                document.getElementById('feedback-icon').innerHTML = '<svg class="w-5 h-5 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>';
+            } else {
+                addXP(5, 'за попытку');
+                fb.className = 'rounded-xl p-4 mb-4 border-l-4 border-red-500 bg-red-500/10';
+                document.getElementById('feedback-title').textContent = '❌ Неверно';
+                document.getElementById('feedback-title').className = 'font-bold text-red-400';
+                document.getElementById('feedback-text').textContent = q.hint;
+                document.getElementById('feedback-icon').innerHTML = '<svg class="w-5 h-5 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>';
+            }
+            
+            const btn = document.getElementById('next-btn');
+            btn.textContent = currentQuizIndex === quizQuestions.length - 1 ? 'Завершить' : 'Дальше →';
+            btn.onclick = () => {
+                currentQuizIndex++;
+                if (currentQuizIndex < quizQuestions.length) renderQuestion();
+                else finishQuiz();
+            };
+        }
+
+        function handleNextButton() {
+            if (!isAnswerChecked) checkAnswer();
+            else {
+                currentQuizIndex++;
+                if (currentQuizIndex < quizQuestions.length) renderQuestion();
+                else finishQuiz();
+            }
+        }
+
+        function finishQuiz() {
+            state.quizzesTaken++;
+            if (quizScore === quizQuestions.length) state.perfectQuiz++;
+            saveState();
+            checkAchievements();
+            
+            const xpEarned = quizScore * 15 + (quizQuestions.length - quizScore) * 5;
+            document.getElementById('result-score').textContent = `${quizScore}/${quizQuestions.length}`;
+            document.getElementById('result-xp').textContent = `+${xpEarned} XP`;
+            document.getElementById('result-emoji').textContent = quizScore === quizQuestions.length ? '🏆' : quizScore >= 7 ? '🎉' : '💪';
+            document.getElementById('result-modal').classList.remove('hidden');
+            document.getElementById('result-modal').classList.add('flex');
+            if (quizScore >= 7) createConfetti();
+        }
+
+        function closeResult() {
+            document.getElementById('result-modal').classList.add('hidden');
+            document.getElementById('result-modal').classList.remove('flex');
+        }
+
+        // ==================== ACHIEVEMENTS ====================
+        function renderAchievements() {
+            const grid = document.getElementById('achievements-grid');
+            grid.innerHTML = '';
+            
+            ACHIEVEMENTS_DEF.forEach(a => {
+                const unlocked = state.achievements.includes(a.id);
+                const card = document.createElement('div');
+                card.className = `achievement-card glass rounded-xl p-4 text-center ${unlocked ? '' : 'locked'}`;
+                card.innerHTML = `
+                    <div class="text-3xl mb-2">${unlocked ? a.icon : '🔒'}</div>
+                    <div class="text-sm font-bold text-white mb-1">${a.name}</div>
+                    <div class="text-xs text-slate-400">${a.desc}</div>
+                    ${unlocked ? '<div class="mt-2 text-xs text-green-400 font-medium">Получено!</div>' : ''}
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        // ==================== IMPORT ====================
+        let parsedQuestions = [];
+
+        function previewImport() {
+            const text = document.getElementById('import-textarea').value.trim();
+            const name = document.getElementById('import-period-name').value.trim() || 'Мои билеты';
+            
+            if (!text) {
+                showToast('Вставьте текст билетов', 'error');
+                return;
+            }
+            
+            parsedQuestions = [];
+            const lines = text.split('\n').filter(l => l.trim());
+            
+            lines.forEach((line, idx) => {
+                const match = line.match(/^(\d+)\.\s*(.+)/);
+                if (match) {
+                    parsedQuestions.push({
+                        num: parseInt(match[1]),
+                        text: match[2].trim(),
+                        hint: 'Пользовательский вопрос — изучите материал самостоятельно'
+                    });
+                } else if (line.trim()) {
+                    parsedQuestions.push({
+                        num: idx + 1,
+                        text: line.trim(),
+                        hint: 'Пользовательский вопрос — изучите материал самостоятельно'
+                    });
+                }
+            });
+            
+            if (parsedQuestions.length === 0) {
+                showToast('Не удалось распознать вопросы. Формат: "1. Текст"', 'error');
+                return;
+            }
+            
+            document.getElementById('preview-count').textContent = parsedQuestions.length;
+            const list = document.getElementById('preview-list');
+            list.innerHTML = parsedQuestions.map(q => `<div>№${q.num}: ${q.text}</div>`).join('');
+            document.getElementById('import-preview').classList.remove('hidden');
+            document.getElementById('import-confirm-btn').disabled = false;
+        }
+
+        function confirmImport() {
+            if (parsedQuestions.length === 0) return;
+            
+            const name = document.getElementById('import-period-name').value.trim() || 'Мои билеты';
+            const newBill = {
+                id: 'custom-' + Date.now(),
+                period: name,
+                dates: 'Пользовательские',
+                tag: 'custom',
+                color: 'purple',
+                questions: parsedQuestions
+            };
+            
+            if (!state.customBills) state.customBills = [];
+            state.customBills.push(newBill);
+            state.importedBills++;
+            
+            saveState();
+            buildAllData();
+            renderCards();
+            updateUI();
+            checkAchievements();
+            
+            showToast(`Загружено ${parsedQuestions.length} вопросов!`, 'success');
+            createConfetti();
+            
+            // Reset form
+            document.getElementById('import-textarea').value = '';
+            document.getElementById('import-period-name').value = '';
+            document.getElementById('import-preview').classList.add('hidden');
+            document.getElementById('import-confirm-btn').disabled = true;
+        }
+
+        // ==================== RESET ====================
+        function resetAll() {
+            if (confirm('Сбросить ВЕСЬ прогресс, XP и достижения?')) {
+                localStorage.removeItem('history_pro_state');
+                location.reload();
+            }
+        }
+
+        // Init
+        init();
+    </script>
+</body>
+</html>
